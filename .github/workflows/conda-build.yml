@@ -67,9 +67,9 @@ jobs:
           echo "DEVICES: $(ls /sys/class/infiniband 2>/dev/null | tr '\n' ' ')"
           for tls in all tcp,sm,self; do
             for n in 1 2; do
-              out=$(UCX_TLS=$tls timeout 120 mpiexec -n $n ./build/genesis4 2>&1); rc=$?
-              echo "TRIAL tls=$tls n=$n rc=$rc usage=$(echo "$out" | grep -c 'Usage: genesis4') ucxerr=$(echo "$out" | grep -c 'UCX  ERROR')"
-              echo "$out" | grep -v '^$' | head -12 | sed "s/^/   [$tls n=$n] /"
+              out=$(UCX_TLS=$tls timeout 120 mpiexec -n $n ./build/genesis4 2>&1) && rc=0 || rc=$?
+              echo "TRIAL tls=$tls n=$n rc=$rc usage=$(echo "$out" | grep -c 'Usage: genesis4' || true) ucxerr=$(echo "$out" | grep -c 'UCX  ERROR' || true)"
+              echo "$out" | grep -v '^$' | head -12 | sed "s/^/   [$tls n=$n] /" || true
             done
           done
 
