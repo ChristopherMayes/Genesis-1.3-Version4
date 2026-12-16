@@ -61,6 +61,15 @@ jobs:
         run: |
           pip install h5py
 
+      - name: Trial diagnostic, not for upstream
+        shell: bash -l {0}
+        run: |
+          echo "UCX_TLS=$UCX_TLS"
+          ls /sys/class/infiniband 2>/dev/null || echo "no infiniband class devices"
+          ucx_info -v 2>/dev/null | head -2 || true
+          ucx_info -d 2>/dev/null | grep -E "Transport|Device" | sort | uniq -c | head -30 || true
+          UCX_TLS=all ./build/genesis4 2>&1 | head -3 || true
+
       - name: Run tests
         shell: bash -eo pipefail -l {0}
         run: .github/scripts/run_tests.sh 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
