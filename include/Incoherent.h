@@ -25,7 +25,7 @@ class Incoherent{
  public:
    Incoherent();
    virtual ~Incoherent();
-   void init(int, int,bool,bool);
+   void init(int,bool,bool);
    void apply(Beam *,Undulator *und, double );
 
    // Computes the energy kick of one integration step into 'dg', one value per
@@ -35,11 +35,9 @@ class Incoherent{
    // apply, either because the step is outside an undulator or because neither
    // effect is switched on, in which case 'dg' is left alone.
    //
-   // It draws from its own generator rather than the one apply() uses. The two
-   // are seeded identically and consume in the same order, so they produce the
-   // same numbers, and a run which exercises both paths -- gpu_validate does
-   // exactly that -- gets the same kick on each rather than consuming one
-   // stream twice and diverging.
+   // It draws from alternate per-slice generators seeded like the ones apply()
+   // uses, so validation can compare both paths without consuming one stream
+   // twice.
    bool computeKick(Beam *, Undulator *und, double, std::vector<double> &dg);
 
    [[nodiscard]] bool isEnabled() const { return doLoss || doSpread; }
@@ -49,10 +47,16 @@ class Incoherent{
    // distribution the spread is drawn from. Returns false if there is nothing
    // to apply.
    bool stepScalars(Undulator *und, double delz, double &dgamavg, double &dgamsig) const;
+   // Builds one generator per slice held on this core, each keyed on the index
+   // of its slice in the full time window. Called on first use because
+   // &sponrad may be parsed before the beam has been loaded.
+   void ensureStreams(const Beam *);
 
    bool doLoss,doSpread;
-   RandomU *sran;
-   RandomU *sranAlt;
+   unsigned int base;
+   int noff;
+   vector<RandomU> sran;
+   vector<RandomU> sranAlt;
 };
 
 #endif
