@@ -397,6 +397,13 @@ case("refuse_adi_solver", edit={"track.fft_fieldsolver": False},
 case("refuse_bunchharm_9", edit={"track.bunchharm": 9},
      expect="error:bunchharm",
      note="beamMoments stops at 8 and the host particles are stale")
+# A plugin reads the host arrays, so it would write the state at the start of
+# the run at every step. A build without USE_DPI refuses the namelist itself,
+# under the same name, and the library is not opened before the refusal.
+for kind in ("field", "beam"):
+    case("refuse_plugin_" + kind,
+         extra="&add_plugin_%sdiag\nlibfile = ./none.so\nobj_prefix = p\n&end\n" % kind,
+         expect="error:&add_plugin_%sdiag" % kind)
 
 # -- the residency path, end to end -----------------------------------------
 e, kw = td()

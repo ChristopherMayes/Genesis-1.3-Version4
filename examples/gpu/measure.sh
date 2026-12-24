@@ -40,7 +40,7 @@ fi
 say "1. correctness, single card"
 (cd "$OUT" && "$G" validate.in 2>&1 | grep -Ei "backend:|transfer check|vs CPU over|Error")
 
-say "2. the matrix, 74 cases"
+say "2. the matrix, 76 cases"
 python3 sweep.py --genesis "$G" --workdir "$OUT/sweep" --keep-going 2>&1 | tail -18
 
 say "3. GPU scaling, 500 slices at ngrid 256"

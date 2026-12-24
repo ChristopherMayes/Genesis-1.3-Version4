@@ -130,6 +130,14 @@ bool Track::init(int inrank, int insize, map<string,string> *arg, Beam *beam, ve
             "compute the higher harmonics from";
       clash = ss.str();
     }
+#ifdef USE_DPI
+    else if (!setup->diagpluginfield_.empty() || !setup->diagpluginbeam_.empty()) {
+      clash = "diagnostic plugins (&add_plugin_fielddiag, &add_plugin_beamdiag) "
+              "read the host copy of the beam and the field, which is out of "
+              "date while they are on the GPU. Remove the plugins or set "
+              "gpu = false";
+    }
+#endif
     if (!clash.empty()) {
       if (rank == 0) {
         cout << "*** Error: gpu = true in &track, but " << clash << endl;

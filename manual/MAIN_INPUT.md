@@ -565,8 +565,8 @@ A sequence list with data in a file.
 
 ### add_plugin_fielddiag
 
-Optionally-compiled plugin for field diagnostics.
+Optionally-compiled plugin for field diagnostics. Not available in a run with `gpu = true`.
 
 ### add_plugin_beamdiag
 
-Optionally-compiled plugin for beam diagnostics.
+Optionally-compiled plugin for beam diagnostics. Not available in a run with `gpu = true`.

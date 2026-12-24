@@ -149,6 +149,7 @@ The GPU runs the source deposition, the field propagation, the transverse map, t
 | incoherent radiation (`&sponrad`) | supported; both the loss and the spread, reproducing the CPU run rather than only its statistics |
 | space charge (`&efield`) | supported, long and short range; the radial grid is limited by the shared memory of the device, 384 points on Metal and 1583 on a card with 100 KB per block |
 | `one4one` | not supported; the backend requires a rectangular particle array |
+| diagnostic plugins (`&add_plugin_fielddiag`, `&add_plugin_beamdiag`) | not supported; they read the host copy of the beam and the field, which is out of date during a GPU run |
 
 Everything the backend cannot do is a hard error rather than a fallback, and the reason is the same in each case. A run that completes and writes a plausible output file, having quietly done something other than what the deck asked for, is the failure this design works hardest to avoid. An ADI deck would be propagated by FFT instead, and a `bunchharm` above eight would be answered from host particle arrays that are stale, because the particles stay on the GPU. Neither would announce itself in the output file.
 
@@ -287,7 +288,7 @@ conda install -n genesis4-cuda -c conda-forge h5py numpy
 
 ### 3. The full validation matrix
 
-`sweep.py` runs seventy-four decks against the CPU path on the same inputs and prints one line per case. Sixty-two of them compare per-step differences under `gpu_validate`, seven being decks the backend must refuse; the other twelve run to completion and compare the output against a bound derived from the per-step figure and the step count. A case that falls back to the CPU where it should not is a failure, because a fallback gives the right answer by the slow route and is exactly how an unported element would hide.
+`sweep.py` runs seventy-six decks against the CPU path on the same inputs and prints one line per case. Sixty-four of them compare per-step differences under `gpu_validate`, nine being decks the backend must refuse; the other twelve run to completion and compare the output against a bound derived from the per-step figure and the step count. A case that falls back to the CPU where it should not is a failure, because a fallback gives the right answer by the slow route and is exactly how an unported element would hide.
 
 One case also carries a check of a third kind, because comparing against the CPU cannot police everything. A quantity whose CPU value is itself too small or too chaotic to compare against slips through both of the other tiers: a bunching factor at a high harmonic is a cancelling sum near zero early in a run, where two correct answers differ relatively by order one, and chaotic late in a saturating one, where it exceeds any round-off bound however the deck is arranged. Such a case is instead run twice on the GPU with one option changed, and the datasets that option cannot legitimately reach have to come out the same. `aux_slot_layout` uses that to check the diagnostic buffer, where the bunching factors and the auxiliary extrema are neighbours: switching the extrema off must leave every bunching factor exactly where it was, which is a statement no comparison against the CPU can make.
 
