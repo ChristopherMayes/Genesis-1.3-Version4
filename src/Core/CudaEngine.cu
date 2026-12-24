@@ -1572,19 +1572,18 @@ void CudaEngine::fieldStep(Undulator *und, std::vector<Field *> *field, double d
             p_->sync();
             std::vector<float2> K(nn);
             const double dk = 4.0 * asin(1.0) / (ng * f->dgrid);
-            const double shift = -0.5 * (ng - 1);
+            // The transform's own wavenumbers, as in FieldSolverFFT::init: whole
+            // multiples of dk, with the constant mode at zero.
             for (int iy = 0; iy < ng; iy++) {
-                const double dy = iy + shift;
+                const double ky = (2 * iy > ng - 1) ? iy - ng : iy;
                 for (int ix = 0; ix < ng; ix++) {
-                    const double dx = ix + shift;
-                    const int ii =
-                        ((iy + (ng + 1) / 2) % ng) * ng + ((ix + (ng + 1) / 2) % ng);
+                    const double kx = (2 * ix > ng - 1) ? ix - ng : ix;
                     const std::complex<double> v = std::exp(
-                        std::complex<double>(0, -(dx * dx + dy * dy) * dk * dk / 2.0 /
+                        std::complex<double>(0, -(kx * kx + ky * ky) * dk * dk / 2.0 /
                                                     f->xks) *
                         delz);
-                    K[ii] = make_float2(static_cast<float>(v.real()),
-                                        static_cast<float>(v.imag()));
+                    K[iy * ng + ix] = make_float2(static_cast<float>(v.real()),
+                                                  static_cast<float>(v.imag()));
                 }
             }
             CU(cudaMemcpy(p_->dExpK[ih], K.data(), nn * sizeof(float2),
