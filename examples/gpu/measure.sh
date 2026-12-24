@@ -62,8 +62,8 @@ for n in 1 $NC; do
         | grep -Ei "Total Wall Clock|^real|Error" || true
 done
 
-# Both paths at the same rank count, because the shot-noise realisation follows
-# the slice distribution and comparing across rank counts measures that instead.
+# Both paths at the same rank count, because the slice count is padded to a
+# multiple of it and compare.py skips arrays whose shapes differ.
 R=$NGPU; [ "$R" -gt 8 ] && R=8
 say "5. GPU against CPU, both at $R ranks"
 sed "s/^rootname *=.*/rootname = a8_cpu/" sase_cpu.in > a8_cpu.in

@@ -277,7 +277,7 @@ mpirun -n 8 ../../build-cuda/genesis4 sase_gpu.in
 python3 compare.py sase_cpu.out.h5 sase_gpu.out.h5
 ```
 
-Run both at the same number of ranks. Genesis pads the slice count up to a multiple of the rank count and distributes the slices accordingly, so the shot-noise realisation depends on the rank count, and two CPU runs of this deck at 8 and at 12 ranks differ by 10% in `Field/power` and by 91% in per-slice `Beam/bunching`. Comparing across rank counts measures that rather than the GPU. `compare.py` will say so if the array shapes end up mismatched, but if they happen to match it cannot tell.
+Run both at the same number of ranks, or at rank counts that give the same number of slices. The shot noise does not depend on the rank count, but the time window can: Genesis pads the slice count up to a multiple of the rank count, so this deck has 500 slices at one rank and 504 at 8 or at 12. The slices two such runs share are the same, but the arrays have different shapes, which `compare.py` reports and skips, and the bunch-wide averages under `Global` cover a different window.
 
 `compare.py` needs `h5py` and `numpy`, which the build environment above does not have. Use whichever environment you normally analyse Genesis output in, or add them to it.
 
@@ -325,19 +325,19 @@ N=256   16x16 out:   max abs err 1.822e-06  (scale 1.448e+01)  -> ok
 
 ## What agreement to expect
 
-The reference numbers below are from an RTX 5080 with both runs at 8 ranks, with the M3 Max figures for the same deck beside them. Nothing here should be much different on any other card, since the arithmetic is the same on all of them; that the two columns agree to within a couple of percent, on a quantity that is a round-off difference amplified by the SASE gain, is the evidence for that.
+The reference numbers below are from an RTX 5080 with both runs at 8 ranks, with the M3 Max figures for the same deck beside them. Nothing here should be much different on any other card, since the arithmetic is the same on all of them; that the two columns agree to within a couple of percent, on a quantity that is a round-off difference amplified by the SASE gain, is the evidence for that. Both were taken before version 4.6.15 changed how the shot noise is seeded and 4.6.16 corrected the FFT solver on an even grid, so the same seed now gives a different realisation. The last column is the same comparison on an M1 Max with both changes in; its errors are relative to the peaks of its own run, not to the scales shown.
 
 ```
-amplitudes, relative                         error       scale        Metal
-  Field/Global/intensity-farfield       6.722e-04   3.447e+20     6.614e-04
-  Field/intensity-farfield              6.557e-04   1.768e+21     6.533e-04
-  Field/ydivergence                     6.055e-04   1.599e-05     6.055e-04
-  Field/xdivergence                     4.219e-04   1.590e-05     4.219e-04
-  Field/intensity-nearfield             3.683e-04   1.104e+16     3.950e-04
-  Beam/bunching                         1.922e-04   1.241e-02     1.927e-04
-  Field/power                           1.472e-04   1.338e+07     1.448e-04
-  Field/xsize                           4.336e-05   7.737e-05     4.592e-05
-  worst of 51: 6.722e-04                                          6.614e-04
+amplitudes, relative                         error       scale       M3 Max      M1 Max
+  Field/Global/intensity-farfield       6.722e-04   3.447e+20     6.614e-04   5.244e-04
+  Field/intensity-farfield              6.557e-04   1.768e+21     6.533e-04   6.489e-04
+  Field/ydivergence                     6.055e-04   1.599e-05     6.055e-04   5.632e-04
+  Field/xdivergence                     4.219e-04   1.590e-05     4.219e-04   4.367e-04
+  Field/intensity-nearfield             3.683e-04   1.104e+16     3.950e-04   7.265e-04
+  Beam/bunching                         1.922e-04   1.241e-02     1.927e-04   2.476e-04
+  Field/power                           1.472e-04   1.338e+07     1.448e-04   1.531e-04
+  Field/xsize                           4.336e-05   7.737e-05     4.592e-05   4.553e-05
+  worst of 51: 6.722e-04                                          6.614e-04   7.265e-04
 ```
 
 Three things make a raw dataset-by-dataset comparison misleading, and `compare.py` separates them for that reason.
@@ -354,15 +354,16 @@ The CPU is also not a fixed target to compare against. `FieldSolverFFT` plans it
 
 A GPU run is not a fixed target either, and this surprises people more. Two runs of the same deck with the same binary on the same card do not agree to the last bit: on the 1104-step steady-state deck they are identical for the first two dozen integration steps and then part company, reaching a few times `1e-7` by the end. The cause is the source deposition, which adds each particle's contribution to four grid cells with an atomic add. The additions commute but their rounding does not, and the order in which thousands of threads reach the same cell is not fixed, so the sum differs in its last bit or two. It only becomes visible once the field spans a wide range of magnitudes, which is why it appears part way into a run rather than at the first step. Both backends do this and both behave the same way. It is two orders of magnitude below the difference from the CPU that single precision already produces, so it changes no conclusion, but it does mean that a GPU run should not be used as a bit-exact reference for another GPU run.
 
-It is worth seeing the same deck compared three ways, because the middle row is the one the backend is asking to be trusted and the rows around it are what that number should be judged against.
+It is worth seeing the same deck compared several ways, because the second row is the one the backend is asking to be trusted and the rows around it are what that number should be judged against. These were measured on an M1 Max.
 
 | comparison | `Field/power` | `Beam/bunching` | `Field/Global/intensity-farfield` | worst of 51 |
 |---|---:|---:|---:|---:|
-| CPU against itself, 8 ranks, run twice | 6.7e-15 | 0 | 1.1e-15 | 4.1e-08 |
-| GPU against CPU, both at 8 ranks | 1.4e-04 | 1.9e-04 | 6.6e-04 | 6.6e-04 |
-| CPU against CPU, 8 ranks against 12 | 1.0e-01 | 9.1e-01 | 1.6e-01 | 9.6e-01 |
+| CPU against itself, 8 ranks, run twice | 3.6e-15 | 0 | 5.9e-16 | 7.4e-09 |
+| GPU against CPU, both at 8 ranks | 1.5e-04 | 2.5e-04 | 5.2e-04 | 7.3e-04 |
+| CPU against CPU, 8 ranks against 12 | 4.7e-15 | 0 | 8.2e-16 | 6.3e-08 |
+| GPU against GPU, 8 ranks against 12 | 3.1e-07 | 1.1e-06 | 9.4e-08 | 3.2e-06 |
 
-The bottom row is what happens when a user changes something they are entitled to consider irrelevant, and it is documented behaviour rather than instability: the shot-noise realisation follows the slice distribution, so at 8 and at 12 ranks the same deck is a different noise seed and the per-slice quantities are unrelated in detail. Even the current-weighted global intensity, which averages over the whole bunch, moves by 16%. The GPU differs from the CPU by four orders of magnitude less than that, and by four orders of magnitude more than the CPU reproduces itself.
+The last two rows show that the rank count is irrelevant on either path, as a user is entitled to expect: the random sequences are keyed on the position of a slice in the time window rather than on the rank that holds it. The CPU at 8 and at 12 ranks agrees about as well as it reproduces itself, and the GPU does to a few parts in a million, which is also what two GPU runs at the same rank count differ by. Before version 4.6.15 this was not so, and the third row read 0.96 in its last column. It does need the time window to be the same, and it is here because 500 slices are padded to 504 at both rank counts.
 
 The physical comparison is the more useful one, and the wakefield case was measured both ways on the same runs, on the 500-slice deck with a copper resistive wall wake at a 2.5 mm radius and both paths at 4 ranks.
 
@@ -461,7 +462,7 @@ Splitting across GPUs splits the memory, since each rank holds only the slices i
 
 The scaling is not free. The slippage exchanges one field slice per step between neighbouring ranks, which on a single device is a pull and a push through the host and between devices becomes a host round trip on each side unless the MPI is CUDA-aware. At `ngrid = 256` that slice is 512 KB. The wakefield and the long-range space charge additionally perform an `MPI_Allgather` over all slices at every step, which is host-side work that does not shrink as ranks are added and which sets a floor for those decks. And as ranks multiply the work per rank falls: 500 slices across sixteen cards is 31 slices each, against launch and synchronisation overheads of the order of 0.1 ms per step. Expect the useful limit to arrive well before the arithmetic says it should, and measure rather than extrapolate.
 
-One caution when comparing runs across configurations: Genesis pads the slice count to a multiple of the rank count and distributes the slices accordingly, so the shot-noise realisation depends on the rank count. A four-rank run and a sixteen-rank run of the same deck are different noise seeds, and the difference between them is much larger than anything the GPU contributes. Compare like with like.
+One caution when comparing runs across configurations: Genesis pads the slice count to a multiple of the rank count, so the time window can depend on the rank count even though the shot noise does not. A four-rank run of the 500-slice deck has 500 slices and a sixteen-rank run has 512. The slices they share are the same, but the output arrays differ in shape and the averages under `Global` are taken over different windows. Choosing `slen` so that the slice count is a multiple of every rank count of interest avoids it.
 
 ## Where the code lives
 

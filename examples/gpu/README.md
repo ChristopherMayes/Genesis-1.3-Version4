@@ -52,10 +52,12 @@ mpirun -n 8 ../../build-cuda/genesis4 sase_gpu.in
 python3 compare.py sase_cpu.out.h5 sase_gpu.out.h5
 ```
 
-**Use the same number of ranks for both.** The shot-noise realization depends
-on how the slices are spread over the ranks, so a 1-rank and an 8-rank CPU run
-of this deck already differ by 7e-2 in `Field/power`; comparing across rank
-counts measures that and not the GPU.
+**Use the same number of ranks for both**, or rank counts that give the same
+number of slices. The shot noise does not depend on the rank count, but Genesis
+pads the slice count to a multiple of it, so this deck has 500 slices at one
+rank and 504 at eight. The slices they share are the same, but `compare.py` skips
+arrays whose shapes differ, and the averages under `Global` cover a different
+window.
 
 Wall clock end to end, on a Core Ultra 9 285K with 24 cores and an RTX 5080,
 and on an M3 Max with 12 performance cores and a 40-core GPU:

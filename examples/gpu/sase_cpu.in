@@ -7,9 +7,9 @@
 #   mpirun -n 8 genesis4 sase_cpu.in
 #
 # Run sase_gpu.in at the SAME number of ranks before comparing: Genesis pads
-# the slice count to a multiple of the rank count, and the shot-noise
-# realization depends on how the slices are distributed, so a 1-rank run and an
-# 8-rank run of this deck differ by ~7e-2 in Field/power on the CPU alone.
+# the slice count to a multiple of the rank count, so this deck has 500 slices
+# at 1 rank and 504 at 8, and compare.py skips arrays whose shapes differ. The
+# shot noise itself does not depend on the rank count.
 
 &setup
 rootname=sase_cpu
