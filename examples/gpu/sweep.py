@@ -259,8 +259,10 @@ case("bunchharm_8", edit={"track.bunchharm": 8})
 # it was. Comparing against the CPU does not police this: the harmonics that
 # get overwritten are the weakest ones, and a transverse extremum is of the
 # same small magnitude, so the substituted value looks unremarkable. The deck
-# is short because that is all the reduction needs to be exercised.
-case("aux_slot_layout", edit={"track.bunchharm": 8, "track.zstop": 1.0},
+# is short because that is all the reduction needs to be exercised, and because
+# two identical GPU runs of it start to differ in the weak harmonics after about
+# 14 steps, which this has to stay clear of.
+case("aux_slot_layout", edit={"track.bunchharm": 8, "track.zstop": 0.3},
      paired=({"setup.exclude_aux_output": True},
              ["Beam/bunching", "Beam/bunching[2-8]", "Beam/bunchingphase",
               "Beam/bunchingphase[2-8]"]))
