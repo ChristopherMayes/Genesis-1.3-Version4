@@ -2069,7 +2069,7 @@ bool MetalEngine::fieldMoments(int ih, bool wantFar, FieldSliceMoments &out) con
         P.shift = static_cast<float>(-0.5 * (ng - 1));
         P.wscale = 1.0f;
 
-        const float fwd = -1.0f, one = 1.0f;
+        const float fwd = 1.0f, one = 1.0f;
         const MTLSize rowTG = MTLSizeMake(ng / p_->rowsPerTG, ns, 1);
         const MTLSize rowT = MTLSizeMake(p_->rowsPerTG * p_->lanes, 1, 1);
         const MTLSize colTG = MTLSizeMake(ng / p_->colsPerTG, ns, 1);

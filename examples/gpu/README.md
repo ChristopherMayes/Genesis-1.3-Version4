@@ -106,7 +106,7 @@ because a plain relative error is misleading for the last two — see
 
 ## 3. Is it right for *my* deck?
 
-`validate.in` checks one configuration. `sweep.py` checks seventy-three, which
+`validate.in` checks one configuration. `sweep.py` checks seventy-four, which
 is what you want before trusting the backend with something you care about:
 
 ```sh

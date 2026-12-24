@@ -71,6 +71,11 @@ saturating run they part company at a few times 1e-7. A paired case is
 therefore kept short, both to stay in the reproducible regime and because it
 costs a second run.
 
+A run case may also carry `agree`: datasets that have to match the CPU relative
+to their own peak. compare.py reports the centroids but leaves them out of the
+verdict, because on a symmetric deck they are round-off around zero. A deck that
+steers the field gives them a real value, and then they can be held to it.
+
 Needs numpy and h5py for the run tier and for paired cases.
 """
 
@@ -173,11 +178,14 @@ TIME = "&time\ns0 = 0\nslen = 2e-8\nsample = 1\n&end\n"
 
 class Case:
     def __init__(self, name, tier="step", edit=None, pre="", extra="", tail="",
-                 lat=None, ranks=1, expect="ok", note="", paired=None):
+                 lat=None, ranks=1, expect="ok", note="", paired=None,
+                 agree=None):
         self.name = name
         self.tier = tier
         # (extra deck edits, [shell patterns for datasets they must not move])
         self.paired = paired
+        # ([shell patterns for datasets], tolerance), GPU against CPU
+        self.agree = agree
         self.edit = edit or {}
         self.pre = pre              # namelists inserted before &field
         self.extra = extra          # namelists inserted before &track
@@ -412,6 +420,14 @@ case("run_time_saturation", tier="run", edit=dict(e, **{"track.zstop": 40}), **k
 # written to the wrong copy would be repaired before it could be seen.
 case("run_chicane", tier="run", lat=LAT_CHICANE)
 case("run_corrector", tier="run", lat=LAT_CORRECTOR)
+# A seed injected at an angle, different in the two planes. The far-field
+# moments come from a transform of the field, and one taken in the wrong
+# direction mirrors them: the divergence barely notices, but the pointing
+# changes sign, which no deck with a symmetric field can show.
+case("run_tilted_seed", tier="run",
+     edit={"field.xangle": 1e-6, "field.yangle": -5e-7, "track.zstop": 5},
+     agree=(["Field/xpointing", "Field/ypointing", "Field/Global/xpointing",
+             "Field/Global/ypointing", "Field/xposition", "Field/yposition"], 5e-3))
 # The radiation draws one random number per beamlet per step from a generator
 # that advances as the run proceeds, so the two paths agree only while they
 # consume their streams in step with each other. The step tier cannot see that:
@@ -522,14 +538,16 @@ def compare(workdir, a, b):
     return (float(m.group(1)) if m else None), p.stdout
 
 
-def unmoved(workdir, a, b, patterns, tol=1e-6):
+def unmoved(workdir, a, b, patterns, tol=1e-6,
+            why="when the paired option changed"):
     """Require two runs to agree on the datasets matching patterns.
 
     Returns the empty string if they do, otherwise a verdict naming the first
     dataset that moved, as a fraction of that dataset's own largest value. The
     two decks differ only in an option that cannot reach these quantities, so
     the tolerance covers nothing but the last bits of the atomic deposition
-    described at the top of this file.
+    described at the top of this file. An `agree` check passes its own `tol` and
+    `why`, since there the two runs are the CPU and the GPU.
     """
     import fnmatch
     import h5py
@@ -552,8 +570,7 @@ def unmoved(workdir, a, b, patterns, tol=1e-6):
                 scale = float(numpy.abs(va).max()) or 1.0
                 off = float(numpy.abs(va - vb).max()) / scale
                 if off > tol:
-                    return "%s moved by %.3e of its own scale when the paired " \
-                           "option changed" % (n, off)
+                    return "%s moved by %.3e of its own scale %s" % (n, off, why)
     return ""
 
 
@@ -688,7 +705,11 @@ def main():
                     if worst > args.run_margin * bound:
                         verdict = "OVER TOLERANCE"
                     else:
-                        verdict = paired_run(genesis, args, c, gpu, True) or "ok"
+                        verdict = paired_run(genesis, args, c, gpu, True)
+                        if not verdict and c.agree:
+                            verdict = unmoved(args.workdir, cpu, gpu, c.agree[0],
+                                              c.agree[1], "between CPU and GPU")
+                        verdict = verdict or "ok"
 
         print("%-26s %-5s %10s %10s  %s" % (
             c.name, c.tier,

@@ -287,7 +287,7 @@ conda install -n genesis4-cuda -c conda-forge h5py numpy
 
 ### 3. The full validation matrix
 
-`sweep.py` runs seventy-three decks against the CPU path on the same inputs and prints one line per case. Sixty-two of them compare per-step differences under `gpu_validate`, seven being decks the backend must refuse; the other eleven run to completion and compare the output against a bound derived from the per-step figure and the step count. A case that falls back to the CPU where it should not is a failure, because a fallback gives the right answer by the slow route and is exactly how an unported element would hide.
+`sweep.py` runs seventy-four decks against the CPU path on the same inputs and prints one line per case. Sixty-two of them compare per-step differences under `gpu_validate`, seven being decks the backend must refuse; the other twelve run to completion and compare the output against a bound derived from the per-step figure and the step count. A case that falls back to the CPU where it should not is a failure, because a fallback gives the right answer by the slow route and is exactly how an unported element would hide.
 
 One case also carries a check of a third kind, because comparing against the CPU cannot police everything. A quantity whose CPU value is itself too small or too chaotic to compare against slips through both of the other tiers: a bunching factor at a high harmonic is a cancelling sum near zero early in a run, where two correct answers differ relatively by order one, and chaotic late in a saturating one, where it exceeds any round-off bound however the deck is arranged. Such a case is instead run twice on the GPU with one option changed, and the datasets that option cannot legitimately reach have to come out the same. `aux_slot_layout` uses that to check the diagnostic buffer, where the bunching factors and the auxiliary extrema are neighbours: switching the extrema off must leave every bunching factor exactly where it was, which is a statement no comparison against the CPU can make.
 
@@ -325,14 +325,14 @@ N=256   16x16 out:   max abs err 1.822e-06  (scale 1.448e+01)  -> ok
 
 ## What agreement to expect
 
-The reference numbers below are from an RTX 5080 with both runs at 8 ranks, with the M3 Max figures for the same deck beside them. Nothing here should be much different on any other card, since the arithmetic is the same on all of them; that the two columns agree to within a couple of percent, on a quantity that is a round-off difference amplified by the SASE gain, is the evidence for that. Both were taken before version 4.6.15 changed how the shot noise is seeded and 4.6.16 corrected the FFT solver on an even grid, so the same seed now gives a different realisation. The last column is the same comparison on an M1 Max with both changes in; its errors are relative to the peaks of its own run, not to the scales shown.
+The reference numbers below are from an RTX 5080 with both runs at 8 ranks, with the M3 Max figures for the same deck beside them. Nothing here should be much different on any other card, since the arithmetic is the same on all of them; that the two columns agree to within a couple of percent, on a quantity that is a round-off difference amplified by the SASE gain, is the evidence for that. Both were taken before version 4.6.15 changed how the shot noise is seeded and 4.6.16 corrected the FFT solver on an even grid, so the same seed now gives a different realisation. The last column is the same comparison on an M1 Max with both changes in; its errors are relative to the peaks of its own run, not to the scales shown. The two divergences are the rows that differ most, because the first two columns also predate a fix to the direction of the far-field transform, described below.
 
 ```
 amplitudes, relative                         error       scale       M3 Max      M1 Max
   Field/Global/intensity-farfield       6.722e-04   3.447e+20     6.614e-04   5.244e-04
-  Field/intensity-farfield              6.557e-04   1.768e+21     6.533e-04   6.489e-04
-  Field/ydivergence                     6.055e-04   1.599e-05     6.055e-04   5.632e-04
-  Field/xdivergence                     4.219e-04   1.590e-05     4.219e-04   4.367e-04
+  Field/intensity-farfield              6.557e-04   1.768e+21     6.533e-04   6.479e-04
+  Field/ydivergence                     6.055e-04   1.599e-05     6.055e-04   6.161e-05
+  Field/xdivergence                     4.219e-04   1.590e-05     4.219e-04   6.563e-05
   Field/intensity-nearfield             3.683e-04   1.104e+16     3.950e-04   7.265e-04
   Beam/bunching                         1.922e-04   1.241e-02     1.927e-04   2.476e-04
   Field/power                           1.472e-04   1.338e+07     1.448e-04   1.531e-04
@@ -345,6 +345,8 @@ Three things make a raw dataset-by-dataset comparison misleading, and `compare.p
 Amplitudes are the honest number, taken relative to their own peak. A few times `1e-4` on a SASE run is the expected level, because SASE amplifies exponentially and a `1e-7` difference in the first metre is not a rounding error at the end of the undulator but a rounding error multiplied by the gain. The steady-state figure of `2e-4` over 1104 steps is the same effect.
 
 Centroids such as `xposition` and `pointing` average to zero for a symmetric beam, so their magnitude is set by round-off in the first place and a relative error against them means nothing. `Beam/xposition` on this deck is `2e-11` m against a beam 25 µm across. `compare.py` prints these as an absolute difference beside the scale of the quantity itself.
+
+The exception is a deck that steers the field, where the pointing is a real quantity and has to agree. It did not at first: both backends took the far-field transform in the wrong direction, which mirrors it, so `xpointing` and `ypointing` came out with the wrong sign and the divergences were off by a few times `1e-4`. The tracking was not affected, but in an output file written by an earlier GPU build each pointing value `p` should be replaced by `lambda / (ngrid * dx) - p`, where `lambda` is the wavelength of that field harmonic and `dx` the cell size of its grid. `run_tilted_seed` in the sweep holds the pointing to the CPU's on a seed injected at an angle.
 
 Phases are defined modulo 2π and are undefined where there is no amplitude to carry them. The near-field phase in particular is the argument of a single on-axis cell, which passes through zero at optical vortices while the slice as a whole is still bright. `compare.py` wraps them and masks out the points where the companion intensity is below a thousandth of its peak; what remains agrees to about `1e-2` radians.
 

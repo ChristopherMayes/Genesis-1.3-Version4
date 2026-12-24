@@ -2019,7 +2019,7 @@ bool CudaEngine::fieldMoments(int ih, bool wantFar, FieldSliceMoments &out) cons
     P.shift = static_cast<float>(-0.5 * (ng - 1));
     P.wscale = 1.0f;
 
-    const float fwd = -1.0f, one = 1.0f;
+    const float fwd = 1.0f, one = 1.0f;
 
     p_->begin();
     kFieldMoments<<<ns, kRedThreads, 0, s>>>(p_->dField[ih], p_->dFM, P);
