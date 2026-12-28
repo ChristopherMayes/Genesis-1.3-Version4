@@ -102,3 +102,28 @@ jobs:
       - name: Run tests
         run: |
           .github/scripts/run_tests.sh 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Compiles the Metal backend, which no other job turns on. It does not run it:
+  # the GPU of the hosted macOS runners is a virtual device without the SIMD
+  # reductions that the kernels use. The kernels are also not checked here,
+  # because they are compiled when a &track starts and not when Genesis is built.
+  build-metal:
+    name: metal-build-only-macos-latest
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          brew update
+          brew list cmake > /dev/null || brew install cmake
+          brew install fftw hdf5-mpi open-mpi
+
+      - name: Build Genesis4 with the Metal backend
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_METAL=ON
+          cmake --build build --parallel
+
+      - name: Check that the executable links Metal
+        run: otool -L build/genesis4 | grep Metal.framework
