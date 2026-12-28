@@ -2035,6 +2035,9 @@ bool CudaEngine::fieldMoments(int ih, bool wantFar, FieldSliceMoments &out) cons
 
         FMPar F = P;
         F.isfar = 1;
+        // Wavenumbers are whole multiples of the mode spacing, as in
+        // DiagField::getValues, so the offset is not that of the near field.
+        F.shift = -static_cast<float>(ng / 2);
         F.wscale = 1.0f / static_cast<float>(ng);
         kFieldMoments<<<ns, kRedThreads, 0, s>>>(p_->dSrc, p_->dFM, F);
     }
