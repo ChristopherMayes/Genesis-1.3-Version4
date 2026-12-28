@@ -107,8 +107,12 @@ jobs:
   # the GPU of the hosted macOS runners is a virtual device without the SIMD
   # reductions that the kernels use. The kernels are also not checked here,
   # because they are compiled when a &track starts and not when Genesis is built.
+  #
+  # Not on pull requests: a push to a branch with an open one would build the
+  # same code twice, and hosted macOS runners are often in short supply.
   build-metal:
     name: metal-build-only-macos-latest
+    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
