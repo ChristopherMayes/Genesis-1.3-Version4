@@ -19,12 +19,13 @@ Beam::Beam(){
       beam_write_slices_inc=1;
 }
 
-void Beam::init(int nsize, int nbins_in, double reflen_in, double slicelen_in, double s0_in, bool one4one_in ) {
+void Beam::init(int nsize, int nbins_in, double reflen_in, double slicelen_in, double s0_in, int noff_in, bool one4one_in ) {
 
     nbins = nbins_in;
     reflength = reflen_in;  // the length corresponding to 2pi in ponderomotive phase.
     slicelength = slicelen_in;  // reflength times samplerate.
     s0 = s0_in;
+    noff = noff_in;
     one4one = one4one_in;
     do_global_stat = false;
 
@@ -110,6 +111,48 @@ void Beam::track(double delz,vector<Field *> *field, Undulator *und){
   solver.applyR56(this,und,reflength);    // apply the longitudinal phase shift due to R56 if a chicane is selected.
 
   solver.track(delz*0.5,this,und,true);      }
+
+
+// Computes the per-slice wakefield loss into 'eloss' without advancing the
+// particles, for backends that hold the particles somewhere other than the host
+// arrays. Returns false if no wake is defined.
+bool Beam::computeWakeLoss(Undulator *und)
+{
+  return col.computeLoss(this, und);
+}
+
+
+// Same idea for the incoherent radiation: the energy kick of one step, one
+// value per beamlet, with the particles left alone. See Incoherent::computeKick
+// for why this draws from its own generator.
+bool Beam::computeIncoherentKick(Undulator *und, double delz, vector<double> &dg)
+{
+  return incoherent.computeKick(this, und, delz, dg);
+}
+
+
+// Short-range space charge, for a backend holding the particles elsewhere. The
+// caller supplies the largest particle radius of each slice, which is the only
+// thing the host needs from the particles, and gets back the parameters of the
+// solve. See EFieldSolver::planShortRange for why the radial grid has to be
+// advanced over the slices in order.
+bool Beam::planShortRangeSC(const vector<double> &rbound, double gz2, SCPlan &plan)
+{
+  return solver.planShortRangeSC(rbound, gz2, plan);
+}
+
+void Beam::setSCField(int islice, double v)
+{
+  solver.setSCFieldOut(islice, v);
+}
+
+
+// Reports any effect that Beam::track applies but the GPU backend does not yet
+// implement. Used to refuse GPU tracking rather than silently dropping physics.
+bool Beam::gpuUnsupportedPhysics(string &what) const
+{
+  return false;
+}
 
 
 
@@ -205,6 +248,7 @@ bool Beam::harmonicConversion(int harmonic, bool resample)
   // blowing up the slice number
   int nsize=beam.size();
 
+  noff*=harmonic;   // slice i of the old window becomes slices harmonic*i ... harmonic*i+harmonic-1
   beam.resize(harmonic*nsize);
   current.resize(harmonic*nsize);
   eloss.resize(harmonic*nsize);
@@ -284,6 +328,7 @@ bool Beam::subharmonicConversion(int harmonic, bool resample)
       }
       beam[i].clear(); 
   }
+  noff/=harmonic;   // inverse of the up-conversion above
   beam.resize(nsize/harmonic);
   current.resize(nsize/harmonic);
   eloss.resize(nsize/harmonic);

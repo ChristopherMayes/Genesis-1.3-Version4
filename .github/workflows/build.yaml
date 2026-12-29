@@ -15,13 +15,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            mpi: openmpi
-          - os: ubuntu-latest
-            mpi: mpich
+        os: [ubuntu-latest, macos-latest]
+        mpi: [openmpi, mpich]
+        # No macOS on pull requests: a push to a branch with an open one would
+        # run the same jobs twice, and hosted macOS runners are in short supply.
+        exclude:
           - os: macos-latest
-            mpi: openmpi
+            mpi: mpich
+          - os: ${{ github.event_name == 'pull_request' && 'macos-latest' || 'none' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -43,11 +44,14 @@ jobs:
         if: runner.os == 'Linux' && matrix.mpi == 'mpich'
         run: |
           sudo apt-get update
+          # libfftw3-dev rather than libfftw3-mpi-dev: only the serial FFTW is
+          # used, and the MPI variant is built against Open MPI, which would
+          # put a second MPI runtime into a build meant to use MPICH.
           sudo apt-get install -y \
             build-essential \
             pkg-config \
             cmake \
-            libfftw3-mpi-dev \
+            libfftw3-dev \
             libhdf5-mpich-dev \
             libmpich-dev \
             mpich
@@ -88,7 +92,9 @@ jobs:
       - name: prepare Python environment for steady-state test simulation
         uses: actions/setup-python@v5
         with:
-          python-version: "3.x"
+          # The newest Python for which h5py publishes wheels. Under a newer one
+          # pip builds h5py from source, which fails against Homebrew's hdf5-mpi.
+          python-version: "3.14"
       - name: install Python dependencies
         run: |
           python -m pip install --upgrade pip
@@ -97,3 +103,32 @@ jobs:
       - name: Run tests
         run: |
           .github/scripts/run_tests.sh 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Compiles the Metal backend, which no other job turns on. It does not run it:
+  # the GPU of the hosted macOS runners is a virtual device without the SIMD
+  # reductions that the kernels use. The kernels are also not checked here,
+  # because they are compiled when a &track starts and not when Genesis is built.
+  #
+  # Not on pull requests: a push to a branch with an open one would build the
+  # same code twice, and hosted macOS runners are often in short supply.
+  build-metal:
+    name: metal-build-only-macos-latest
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          brew update
+          brew list cmake > /dev/null || brew install cmake
+          brew install fftw hdf5-mpi open-mpi
+
+      - name: Build Genesis4 with the Metal backend
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_METAL=ON
+          cmake --build build --parallel
+
+      - name: Check that the executable links Metal
+        run: otool -L build/genesis4 | grep Metal.framework
