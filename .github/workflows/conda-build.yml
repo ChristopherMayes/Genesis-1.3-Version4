@@ -24,6 +24,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         mpi: [openmpi, mpich]
+        # No macOS on pull requests: a push to a branch with an open one would
+        # run the same jobs twice, and hosted macOS runners are in short supply.
+        exclude:
+          - os: ${{ github.event_name == 'pull_request' && 'macos-latest' || 'none' }}
 
     steps:
       - uses: actions/checkout@v4
